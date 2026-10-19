@@ -10,7 +10,7 @@ Code, Codex or any agent that can run a shell command. Computer-use, but for the
 - One ~1 MB Rust binary, no daemon, no Python. macOS and Linux.
 - Talks to [sys-botbase](https://github.com/olliz0r/sys-botbase) over TCP on your LAN.
 - Screen text via macOS Vision OCR (Chinese, Japanese, English) with the point to touch.
-- Ships an agent skill ([SKILL.md](SKILL.md)); part of the [`*-use` family](https://github.com/leeguooooo/plugins)
+- Ships an agent skill ([SKILL.md](skills/switch-use/SKILL.md)); part of the [`*-use` family](https://github.com/leeguooooo/plugins)
   (iphone-use, chrome-use, mail-use, …).
 - Write-up with real-console stories: [English](https://blog.leeguoo.com/en/posts/switch-use/) ·
   [中文](https://blog.leeguoo.com/zh/posts/switch-use/).
@@ -84,7 +84,7 @@ switch-use raw <sys-botbase command> [--reply]
 switch-use upgrade [--check]
 ```
 
-Add `--observe` to any action to get the settled screen back. [SKILL.md](SKILL.md) has the agent
+Add `--observe` to any action to get the settled screen back. [SKILL.md](skills/switch-use/SKILL.md) has the agent
 workflow and the gotchas measured on a real console (dropped inputs during transitions, HOME being
 a toggle, the close-software dialog, typing limits).
 
