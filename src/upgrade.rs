@@ -144,6 +144,17 @@ fn which(bin: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(bin).is_file()))
 }
 
+fn installer_command(dir: Option<&Path>, latest: &str) -> Command {
+    let mut command = Command::new("sh");
+    // Keep download and execution sequential: a pipeline would hide curl's
+    // failure behind an empty (or partially downloaded) script's exit status.
+    command.args(["-c", "set -eu; t=$(mktemp); trap 'rm -f \"$t\"' EXIT; curl -fsSL \"$1\" -o \"$t\"; sh \"$t\"",
+        "switch-use-installer", &format!("https://raw.githubusercontent.com/{REPO}/main/install.sh")]);
+    if let Some(dir) = dir { command.env("SWITCH_USE_INSTALL_DIR", dir); }
+    command.env("SWITCH_USE_VERSION", format!("v{latest}"));
+    command
+}
+
 /// Exit code: 0 done or checked, 2 the check or download failed.
 pub fn run(check: bool, json_out: bool) -> i32 {
     let latest = match latest(10) {
@@ -177,13 +188,7 @@ pub fn run(check: bool, json_out: bool) -> i32 {
     if available {
         // Same route as the original install: the release installer, into this binary's directory.
         let dir = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok()).and_then(|p| p.parent().map(Path::to_path_buf));
-        let mut cmd = Command::new("sh");
-        cmd.args(["-c", &format!("curl -fsSL https://raw.githubusercontent.com/{REPO}/main/install.sh | sh")]);
-        if let Some(d) = dir {
-            cmd.env("SWITCH_USE_INSTALL_DIR", d);
-        }
-        cmd.env("SWITCH_USE_VERSION", format!("v{latest}"));
-        match cmd.status() {
+        match installer_command(dir.as_deref(), &latest).status() {
             Ok(s) if s.success() => println!("{NAME} {CURRENT} -> {latest}"),
             _ => {
                 eprintln!("{NAME}: install of {latest} failed");
