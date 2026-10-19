@@ -86,6 +86,16 @@ fn git_root(p: &Path) -> Option<PathBuf> {
     out.status.success().then(|| PathBuf::from(String::from_utf8_lossy(&out.stdout).trim()))
 }
 
+fn git_refresh_command(path: &Path) -> Command {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(path).args(["pull", "--ff-only"]);
+    command
+}
+
+fn git_update_instruction(path: &Path) -> String {
+    format!("git -C '{}' pull --ff-only", path.to_string_lossy().replace('\'', "'\\''"))
+}
+
 fn find_skills() -> Vec<Skill> {
     let mut found = Vec::new();
     let plugins = home().join(".claude/plugins/installed_plugins.json");
@@ -103,7 +113,7 @@ fn find_skills() -> Vec<Skill> {
             continue;
         }
         let skill = match git_root(&real) {
-            Some(root) => Skill { channel: "git", update: format!("git -C {} pull --ff-only", root.display()), path: real },
+            Some(root) => Skill { channel: "git", update: git_update_instruction(&root), path: real },
             None => Skill { channel: "copy", update: format!("npx skills update {NAME}"), path: real },
         };
         if !found.iter().any(|s: &Skill| s.update == skill.update) {
@@ -118,7 +128,7 @@ fn refresh(skill: &Skill) {
         "claude-plugin" if which("claude") => {
             Command::new("claude").args(["plugin", "update", &format!("{NAME}@leeguooooo-plugins")]).status()
         }
-        "git" => Command::new("sh").args(["-c", &skill.update]).status(),
+        "git" => git_refresh_command(&skill.path).status(),
         _ => {
             println!("skill ({}) {}: update it with `{}`", skill.channel, skill.path.display(), skill.update);
             return;
@@ -193,6 +203,47 @@ pub fn run(check: bool, json_out: bool) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn git_refresh_preserves_path_as_one_literal_argument() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("switch-upgrade-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+        }
+        std::fs::create_dir_all(root.join("bin")).unwrap();
+        let _cleanup = Cleanup(root.clone());
+        let git = root.join("bin/git");
+        std::fs::write(&git, b"#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$SWITCH_USE_TEST_ARGV\"\nexit 7\n").unwrap();
+        std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let recorded = root.join("argv");
+        for name in ["repo with spaces", "repo 'quoted' ; $(touch injected) `touch backtick`", "中文 repo"] {
+            let path = root.join(name);
+            let status = git_refresh_command(&path)
+                .current_dir(&root)
+                .env("PATH", format!("{}:/usr/bin:/bin", root.join("bin").display()))
+                .env("SWITCH_USE_TEST_ARGV", &recorded)
+                .status().unwrap();
+            assert_eq!(status.code(), Some(7));
+            assert_eq!(std::fs::read_to_string(&recorded).unwrap(),
+                format!("-C\n{}\npull\n--ff-only\n", path.display()));
+            assert!(!root.join("injected").exists());
+            assert!(!root.join("backtick").exists());
+            // The printed fallback can also be copied into a shell unchanged.
+            let status = Command::new("sh").args(["-c", &git_update_instruction(&path)])
+                .current_dir(&root)
+                .env("PATH", format!("{}:/usr/bin:/bin", root.join("bin").display()))
+                .env("SWITCH_USE_TEST_ARGV", &recorded).status().unwrap();
+            assert_eq!(status.code(), Some(7));
+            assert_eq!(std::fs::read_to_string(&recorded).unwrap(),
+                format!("-C\n{}\npull\n--ff-only\n", path.display()));
+            assert!(!root.join("injected").exists());
+            assert!(!root.join("backtick").exists());
+        }
+    }
 
     #[test]
     fn compares_versions() {
