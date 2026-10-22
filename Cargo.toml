@@ -1,6 +1,6 @@
 [package]
 name = "switch-use"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 description = "Let AI agents drive a real Nintendo Switch (Atmosphère + sys-botbase): on-screen text via OCR, tap by label, wait for screens, buttons, sticks, touch, typing and screenshots over the LAN."
