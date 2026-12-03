@@ -1,4 +1,6 @@
 name: release-binaries
+# Runners: the self-hosted `build` Mac by default; set the repository variable USE_HOSTED_RUNNERS=true
+# to go back to GitHub-hosted runners.
 
 on:
   push:
@@ -12,20 +14,16 @@ permissions:
 jobs:
   build:
     name: Build ${{ matrix.target }}
-    runs-on: ${{ matrix.runs_on }}
+    runs-on: ${{ matrix.runs_on == 'build' && fromJSON('["self-hosted","build"]') || matrix.runs_on }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: aarch64-apple-darwin
-            runs_on: macos-14
-          # x86_64-apple-darwin (Intel Mac) intentionally omitted: GitHub-hosted
-          # macos-13 Intel runners are unreliable/unavailable here. Intel Mac users
-          # build from source (see README). Re-add if a runner becomes available.
-          - target: x86_64-unknown-linux-gnu
-            runs_on: ubuntu-22.04
-          - target: aarch64-unknown-linux-gnu
-            runs_on: ubuntu-22.04
+        # x86_64-apple-darwin (Intel Mac) intentionally omitted: GitHub-hosted
+        # macos-13 Intel runners are unreliable/unavailable here. Intel Mac users
+        # build from source (see README). Re-add if a runner becomes available.
+        # Self-hosted (default): aarch64-apple-darwin alone on the build Mac; the two
+        # Linux targets need the hosted Ubuntu runners (USE_HOSTED_RUNNERS=true).
+        include: ${{ fromJSON(vars.USE_HOSTED_RUNNERS == 'true' && '[{"target":"aarch64-apple-darwin","runs_on":"macos-14"},{"target":"x86_64-unknown-linux-gnu","runs_on":"ubuntu-22.04"},{"target":"aarch64-unknown-linux-gnu","runs_on":"ubuntu-22.04"}]' || '[{"target":"aarch64-apple-darwin","runs_on":"build"}]') }}
 
     steps:
       - name: Checkout
@@ -35,6 +33,11 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+
+      # Self-hosted build Mac: rustup's cargo ahead of Homebrew's rust.
+      - name: rustup toolchain first on PATH (self-hosted)
+        if: runner.environment != 'github-hosted'
+        run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Install cross-compilation tools (Linux aarch64)
         if: matrix.target == 'aarch64-unknown-linux-gnu'
@@ -79,7 +82,15 @@ jobs:
               > "out/switch-use-${{ matrix.target }}.tar.gz.sha256"
           fi
 
+      # Self-hosted: hand the tarballs to the release job through a local folder (no artifact storage).
+      - name: Hand off locally (self-hosted)
+        if: ${{ vars.USE_HOSTED_RUNNERS != 'true' }}
+        run: |
+          d="$HOME/.ci-artifacts/switch-use/$GITHUB_RUN_ID/switch-use-${{ matrix.target }}"
+          mkdir -p "$d" && cp out/* "$d/"
+
       - name: Upload artifacts
+        if: ${{ vars.USE_HOSTED_RUNNERS == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: switch-use-${{ matrix.target }}
@@ -88,9 +99,18 @@ jobs:
   release:
     name: Create GitHub Release
     needs: build
-    runs-on: ubuntu-22.04
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-22.04' || fromJSON('["self-hosted","build"]') }}
     steps:
+      - name: Take the local hand-off (self-hosted)
+        if: ${{ vars.USE_HOSTED_RUNNERS != 'true' }}
+        run: |
+          d="$HOME/.ci-artifacts/switch-use/$GITHUB_RUN_ID"
+          rm -rf out && mkdir -p out
+          cp -R "$d"/. out/
+          rm -rf "$d"
+
       - name: Download artifacts
+        if: ${{ vars.USE_HOSTED_RUNNERS == 'true' }}
         uses: actions/download-artifact@v4
         with:
           path: out
