@@ -15,6 +15,10 @@ Code, Codex or any agent that can run a shell command. Computer-use, but for the
 - Write-up with real-console stories: [English](https://blog.leeguoo.com/en/posts/switch-use/) ·
   [中文](https://blog.leeguoo.com/zh/posts/switch-use/).
 
+**First session** · [Install](#install) → [Inspect the screen](#what-an-agent-sees) → [Choose an action](#all-commands)
+
+Ask the agent to read the visible menu without pressing any buttons. Compare the labels with your console before giving it control. If the screen changes, read it again before acting. See [Safety](#safety).
+
 ## Install
 
 ```sh
