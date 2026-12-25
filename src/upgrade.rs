@@ -53,9 +53,14 @@ fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+/// Any of these turns the daily check and its notice off.
+fn checks_disabled(is_set: impl Fn(&str) -> bool) -> bool {
+    ["CI", "SWITCH_USE_NO_UPDATE_CHECK", "USE_NO_UPDATE_CHECK", "USE_NO_AUTOUPDATE"].into_iter().any(is_set)
+}
+
 /// At most once a day, one stderr line when a newer release exists. Silent on any failure.
 pub fn notice() {
-    if ["CI", "SWITCH_USE_NO_UPDATE_CHECK", "USE_NO_UPDATE_CHECK"].iter().any(|k| std::env::var_os(k).is_some()) {
+    if checks_disabled(|k| std::env::var_os(k).is_some()) {
         return;
     }
     let path = cache_file();
@@ -208,6 +213,14 @@ pub fn run(check: bool, json_out: bool) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opt_out_env_vars() {
+        for var in ["CI", "SWITCH_USE_NO_UPDATE_CHECK", "USE_NO_UPDATE_CHECK", "USE_NO_AUTOUPDATE"] {
+            assert!(checks_disabled(|k| k == var), "{var}");
+        }
+        assert!(!checks_disabled(|_| false));
+    }
 
     #[cfg(unix)]
     #[test]
