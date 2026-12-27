@@ -1,0 +1,20 @@
+name: Installer
+on:
+  pull_request:
+    paths:
+      - install.sh
+      - scripts/*release-assets.sh
+      - tests/install.sh
+      - .github/workflows/installer.yml
+      - .github/workflows/release-binaries.yml
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sh tests/install.sh
+      - run: sh scripts/test-release-assets.sh

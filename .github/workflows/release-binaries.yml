@@ -22,9 +22,15 @@ jobs:
         # x86_64-apple-darwin (Intel Mac) intentionally omitted: GitHub-hosted
         # macos-13 Intel runners are unreliable/unavailable here. Intel Mac users
         # build from source (see README). Re-add if a runner becomes available.
-        # Self-hosted (default): aarch64-apple-darwin alone on the build Mac; the two
-        # Linux targets need the hosted Ubuntu runners (USE_HOSTED_RUNNERS=true).
-        include: ${{ fromJSON((vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && '[{"target":"aarch64-apple-darwin","runs_on":"macos-15"},{"target":"x86_64-unknown-linux-gnu","runs_on":"ubuntu-22.04"},{"target":"aarch64-unknown-linux-gnu","runs_on":"ubuntu-22.04"}]' || '[{"target":"aarch64-apple-darwin","runs_on":"build"}]') }}
+        # Use the build Mac for Darwin by default. Both Linux archives are
+        # required by install.sh on every release, including self-hosted releases.
+        include:
+          - target: aarch64-apple-darwin
+            runs_on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'macos-15' || 'build' }}
+          - target: x86_64-unknown-linux-gnu
+            runs_on: ubuntu-22.04
+          - target: aarch64-unknown-linux-gnu
+            runs_on: ubuntu-22.04
 
     steps:
       - name: Checkout
@@ -64,8 +70,13 @@ jobs:
           key: ${{ runner.os }}-${{ matrix.target }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-${{ matrix.target }}-cargo-
 
+      - name: Check installer and asset names
+        run: |
+          sh tests/install.sh
+          sh scripts/test-release-assets.sh
+
       - name: Build release binary
-        run: cargo build --release --target ${{ matrix.target }}
+        run: cargo build --locked --release --target ${{ matrix.target }}
 
       - name: Package artifact
         shell: bash
@@ -85,17 +96,18 @@ jobs:
 
       # Self-hosted: hand the tarballs to the release job through a local folder (no artifact storage).
       - name: Hand off locally (self-hosted)
-        if: ${{ (vars.USE_HOSTED_RUNNERS != 'true' && github.repository_owner == 'leeguooooo') }}
+        if: runner.environment == 'self-hosted'
         run: |
           d="$HOME/.ci-artifacts/switch-use/$GITHUB_RUN_ID/switch-use-${{ matrix.target }}"
           mkdir -p "$d" && cp out/* "$d/"
 
       - name: Upload artifacts
-        if: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') }}
+        if: runner.environment == 'github-hosted'
         uses: actions/upload-artifact@v4
         with:
           name: switch-use-${{ matrix.target }}
           path: out/*
+          retention-days: 1
 
   release:
     name: Create GitHub Release
@@ -106,7 +118,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Take the local hand-off (self-hosted)
-        if: ${{ (vars.USE_HOSTED_RUNNERS != 'true' && github.repository_owner == 'leeguooooo') }}
+        if: runner.environment == 'self-hosted'
         run: |
           d="$HOME/.ci-artifacts/switch-use/$GITHUB_RUN_ID"
           rm -rf out && mkdir -p out
@@ -114,7 +126,6 @@ jobs:
           rm -rf "$d"
 
       - name: Download artifacts
-        if: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') }}
         uses: actions/download-artifact@v4
         with:
           path: out
@@ -123,6 +134,9 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf dist && mkdir dist && cp out/*/*.tar.gz dist/
+          for target in aarch64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
+            test -s "dist/switch-use-$target.tar.gz"
+          done
           sh scripts/release-assets.sh dist
           ls -l dist
 

@@ -29,6 +29,10 @@ Apple Silicon Macs and Linux (x86_64, arm64) get a prebuilt binary from GitHub R
 Macs: `cargo install --git https://github.com/leeguooooo/switch-use`. Update later with
 `switch-use upgrade`.
 
+The installer requires a matching SHA-256 checksum and either `sha256sum` or `shasum`.
+A missing or invalid checksum stops installation before extraction. This also applies
+when choosing an older release with `SWITCH_USE_VERSION`.
+
 As an agent skill:
 
 - **Claude Code:** `/plugin marketplace add leeguooooo/plugins`, then
