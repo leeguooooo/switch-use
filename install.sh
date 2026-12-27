@@ -51,21 +51,21 @@ trap 'rm -rf "$tmp"' EXIT
 printf 'switch-use-install: downloading %s\n' "$url"
 curl -fSL --retry 3 -o "$tmp/$asset" "$url" || err "download failed (does the release have ${asset}?)"
 
-# Optional checksum verification when the .sha256 sidecar is present.
-if curl -fsSL --retry 2 -o "$tmp/$asset.sha256" "${url}.sha256" 2>/dev/null; then
-  expected="$(awk '{print $1}' "$tmp/$asset.sha256")"
-  if command -v sha256sum >/dev/null 2>&1; then
-    actual="$(sha256sum "$tmp/$asset" | awk '{print $1}')"
-  elif command -v shasum >/dev/null 2>&1; then
-    actual="$(shasum -a 256 "$tmp/$asset" | awk '{print $1}')"
-  else
-    actual=""
-  fi
-  if [ -n "$actual" ] && [ "$expected" != "$actual" ]; then
-    err "checksum mismatch (expected $expected, got $actual)"
-  fi
-  [ -n "$actual" ] && printf 'switch-use-install: checksum ok\n'
+# Verify the downloaded bytes before extraction, including for pinned releases.
+curl -fsSL --retry 2 -o "$tmp/$asset.sha256" "${url}.sha256" || err "missing release checksum"
+expected="$(awk 'NR == 1 { print tolower($1) } NR > 1 && NF { exit 1 }' "$tmp/$asset.sha256")" || err "invalid release checksum"
+[ "${#expected}" -eq 64 ] || err "invalid release checksum"
+case "$expected" in *[!0-9a-f]*) err "invalid release checksum" ;; esac
+
+if command -v sha256sum >/dev/null 2>&1; then
+  result="$(sha256sum "$tmp/$asset")" || err "SHA-256 verifier failed"
+elif command -v shasum >/dev/null 2>&1; then
+  result="$(shasum -a 256 "$tmp/$asset")" || err "SHA-256 verifier failed"
+else
+  err "no SHA-256 verifier found (install sha256sum or shasum)"
 fi
+[ "${result%% *}" = "$expected" ] || err "checksum mismatch"
+printf 'switch-use-install: checksum ok\n'
 
 tar -xzf "$tmp/$asset" -C "$tmp"
 [ -f "$tmp/switch-use" ] || err "archive did not contain a 'switch-use' binary"
