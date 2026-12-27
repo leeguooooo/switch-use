@@ -1,0 +1,32 @@
+{
+  "server": "switch-use",
+  "bin": "switch-use",
+  "json_flag": "--json",
+  "tools": [
+    {
+      "name": "switch_status",
+      "argv": [
+        "status"
+      ],
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "switch_wait_text",
+      "argv": [
+        "wait",
+        "{query}",
+        "--timeout",
+        "5000"
+      ],
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    }
+  ]
+}
